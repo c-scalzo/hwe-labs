@@ -9,6 +9,7 @@ load_dotenv()
 
 aws_access_key_id = os.environ.get("AWS_ACCESS_KEY_ID")
 aws_secret_access_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
+aws_handle = os.environ.get("AWS-HANDLE")
 
 # Create a SparkSession
 spark = SparkSession.builder \
@@ -33,45 +34,71 @@ logger.LogManager.getLogger("org.apache.spark.SparkEnv"). setLevel( logger.Level
 
 #Question 1: Read the tab separated file named "resources/reviews.tsv.gz" into a dataframe.
 #You will use the "reviews" dataframe defined here to answer all the questions below...
+reviews = spark.read.csv("resources/reviews.tsv.gz", sep="\t", header=True)
+# reviews.show()
 
 #Question 2: Display the schema of the dataframe.
+reviews.printSchema()
 
 #Question 3: How many records are in the dataframe? 
 #Store this number in a variable named "reviews_count".
+reviews_count = reviews.count()
+print(f"Total records in dataframe: {reviews_count}\n")
 
 #Question 4: Print the first 5 rows of the dataframe. 
 #Some of the columns are long - print the entire record, regardless of length.
+reviews.show(n=5, truncate=False)
 
 #Question 5: Create a new dataframe based on "reviews" with exactly 1 column: the value of the product category field.
 #Look at the first 50 rows of that dataframe. 
 #Which value appears to be the most common?
+df = reviews.select('product_category')
+df.show(n=50)
 
 #Question 6: Find the most helpful review in the dataframe - the one with the highest number of helpful votes.
 #What is the product title for that review? How many helpful votes did it have?
+# reviews.helpful_votes.cast("int")
+helpful = reviews.select(reviews['product_title'], reviews['helpful_votes'].cast("int")).sort(col('helpful_votes').desc())
+helpful.show(n=1)
+
 
 #Question 7: How many reviews have a 5 star rating?
+five_star = reviews.filter(reviews['star_rating'] == '5').count()
+print(f"Total five star ratings: {five_star}\n")
 
 #Question 8: Currently every field in the data file is interpreted as a string, but there are 3 that should really be numbers.
 #Create a new dataframe with just those 3 columns, except cast them as "int"s.
 #Look at 10 rows from this dataframe.
+df = reviews.select(reviews.star_rating.cast("int"), reviews.helpful_votes.cast("int"), reviews.total_votes.cast('int'))
+df.show(n=10)
 
 #Question 8: Find the date with the most purchases.
 #Print the date and total count of the date with the most purchases
+most_sales = reviews.groupBy(reviews['purchase_date']).count().alias("Count").sort(col('Count').desc())
+most_sales.show(n=1)
+
 
 #Question 9: Add a column to the dataframe named "review_timestamp", representing the current time on your computer. 
-+#Hint: Check the documentation for a function that can help: https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/functions.html
+#Hint: Check the documentation for a function that can help: https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/functions.html
 #Print the schema and inspect a few rows of data to make sure the data is correctly populated.
+dft = reviews.withColumn('review_timestamp', current_timestamp())
+dft.printSchema()
+dft.show(n=3)
 
 #Question 10: Write the dataframe with load timestamp to s3a://hwe-$CLASS/$HANDLE/bronze/reviews_static in Parquet format.
 #Make sure to write it using overwrite mode: append will keep appending duplicates, which will cause problems in later labs...
+# dft.write.mode("overwrite").parquet("s3a://hwe-$CLASS/$HANDLE/bronze/reviews_static")
 
 #Question 11: Read the tab separated file named "resources/customers.tsv.gz" into a dataframe
 #Write to S3 under s3a://hwe-$CLASS/$HANDLE/bronze/customers
 #Make sure to write it using overwrite mode: append will keep appending duplicates, which will cause problems in later labs...
 #There are no questions to answer about this data set right now, but you will use it in a later lab...
+customers = spark.read.csv("resources/customers.tsv.gz", sep="\t", header=True)
+customers.write.mode("overwrite").parquet("s3a://hwe-$CLASS/$HANDLE/bronze/customers")
 
 #Question 12: Display the schema of the customers dataframe.
 #This will be useful when you use it in a later lab...
+customers.printSchema()
 
 # Stop the SparkSession
 spark.stop()

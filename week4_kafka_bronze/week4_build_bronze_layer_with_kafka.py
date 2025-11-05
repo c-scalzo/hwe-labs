@@ -1,6 +1,6 @@
 import os
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import col, current_timestamp
+from pyspark.sql.functions import col, current_timestamp, split
 
 # Load environment variables.
 from dotenv import load_dotenv
@@ -47,11 +47,66 @@ df = spark \
     .option("kafka.security.protocol", "SASL_SSL") \
     .option("kafka.sasl.mechanism", "SCRAM-SHA-512") \
     .option("kafka.sasl.jaas.config", getScramAuthString(username, password)) \
-    .load()
+    .load() \
+    .select(col("value").cast("string").alias("review")) \
+    .select(split(col("review"), "\t").alias("split")) \
+      .select(col("split").getItem(0).alias("marketplace"), 
+        col("split").getItem(1).alias("customer_id"), 
+        col("split").getItem(2).alias("review_id"), 
+        col("split").getItem(3).alias("product_id"), 
+        col("split").getItem(4).alias("product_parent"), 
+        col("split").getItem(5).alias("product_title"),
+        col("split").getItem(6).alias("product_category"), 
+        col("split").getItem(7).cast("int").alias("star_rating"), 
+        col("split").getItem(8).cast("int").alias("helpful_votes"), 
+        col("split").getItem(9).cast("int").alias("total_votes"), 
+        col("split").getItem(10).alias("vine"), 
+        col("split").getItem(11).alias("verified_purchase"), 
+        col("split").getItem(12).alias("review_headline"), 
+        col("split").getItem(13).alias("review_body"), 
+        col("split").getItem(14).alias("purchase_date"))
+
+df = df.withColumn('review_timestamp', current_timestamp())
+
+# Schema:
+
+# root
+#  |-- marketplace: string (nullable = true)
+#  |-- customer_id: string (nullable = true)
+#  |-- review_id: string (nullable = true)
+#  |-- product_id: string (nullable = true)
+#  |-- product_parent: string (nullable = true)
+#  |-- product_title: string (nullable = true)
+#  |-- product_category: string (nullable = true)
+#  |-- star_rating: string (nullable = true)
+#  |-- helpful_votes: string (nullable = true)
+#  |-- total_votes: string (nullable = true)
+#  |-- vine: string (nullable = true)
+#  |-- verified_purchase: string (nullable = true)
+#  |-- review_headline: string (nullable = true)
+#  |-- review_body: string (nullable = true)
+#  |-- purchase_date: string (nullable = true)
+    
+
+df.printSchema()
+
+# query = df \
+#   .writeStream \
+#   .format("console") \
+#   .outputMode("append") \
+#   .option("truncate", "true") \
+#   .option("checkpointLocation", "/tmp/kafka-checkpoint") \
+#   .start()
 
 # Process the received data
-query = None
-
+query = df \
+  .writeStream \
+  .outputMode("append") \
+  .format("parquet") \
+  .option("path", "s3a://hwe-$CLASS/$HANDLE/bronze/reviews") \
+  .option("checkpointLocation", "/tmp/kafka-checkpoint") \
+  .start()
+ 
 # Wait for the streaming query to finish
 query.awaitTermination()
 
